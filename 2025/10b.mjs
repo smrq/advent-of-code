@@ -15,70 +15,46 @@ await L.runTests(args => run(args), [
 const input = parseInput(L.getRawInput());
 console.log(run(input));
 
-function run(input) {
-	return L.sum(input.map((machine, i) => {
-		const x = score(machine);
-		L.D(`Finished machine ${i+1}/${input.length} with score ${x}`);
-		return x;
-	}));
-}
-
 // https://www.reddit.com/r/adventofcode/comments/1pk87hl/2025_day_10_part_2_bifurcate_your_way_to_victory/
-function score({ joltages, buttons }) {
-	if (joltages.every(j => j === 0)) { return 0; }
 
-	const lights = joltages.map((j, i) => j % 2 === 1 ? i : null).filter(i => i !== null);
-	const remaining = joltages.map(j => j - (j % 2));
-
-	const oddSolutions = [...solve1({ lights, buttons })];
-
-	return Math.min(...oddSolutions.map(([field, presses]) => {
-		if (presses === Infinity) return Infinity;
-
-		let remaining = [...joltages];
-		for (let i = 0n; i < BigInt(buttons.length); ++i) {
-			if (field & (1n<<i)) {
-				for (let x of buttons[i]) {
-					--remaining[x];
-					if (remaining[x] < 0) return Infinity;
-				}
-			}
-		}
-		remaining = remaining.map(n => n / 2);
-		return 2 * score({ joltages: remaining, buttons }) + presses;
+function run(input) {
+	return L.sum(input.map(({joltages, buttons}, i) => {
+		const parityDict = makeParityDictionary(buttons);
+		return solve(joltages, buttons, parityDict);
 	}));
 }
 
-function* solve1({ lights, buttons }) {
-	lights = toBitField(lights);
-	buttons = buttons.map(button => toBitField(button));
+function makeParityDictionary(buttons) {
+	const buttonFields = buttons.map(b => toBitField(b));
+	const joltageCount = Math.max(...buttons.map(b => Math.max(...b)))+1;
 
-	for (let field = 0n; field < (2n**BigInt(buttons.length)); ++field) {
-		let result = 0n;
-		let bitcount = 0;
-		for (let i = 0n; i < BigInt(buttons.length); ++i) {
-			if (field & (1n<<i)) {
-				result ^= buttons[i];
-				++bitcount;
+	const dict = new Map();
+	for (let field = 0n; field < 2n**BigInt(buttons.length); ++field) {
+		let parity = 0n;
+		let increments = [...Array(joltageCount)].fill(0);
+		let pressCount = 0;
+		for (let b of fromBitField(field)) {
+			parity ^= buttonFields[b];
+			for (let i of buttons[b]) {
+				++increments[i];
 			}
+			++pressCount;
 		}
-		if (result === lights) {
-			yield [field, bitcount];
-		}
+		dict.getOrInsert(parity, []).push({ increments, pressCount });
 	}
+
+	return dict;
 }
 
-function score1({ lights, buttons }) {
-	lights = toBitField(lights);
-	buttons = buttons.map(button => toBitField(button));
-
-	const path = L.astar2({
-		start: 0n,
-		goal: state => state === lights,
-		neighbors: state => buttons.map(b => [state ^ b, 1]),
-	});
-
-	return path?.cost ?? Infinity;
+function solve(joltages, buttons, parityDict) {
+	if (joltages.every(j => j === 0)) return 0;
+	const parity = toBitField(L.findIndexAll(joltages, j => j % 2 === 1));
+	const partialSolutions = parityDict.getOrInsert(parity, []);
+	return Math.min(...partialSolutions.map(({ increments, pressCount }) => {
+		const next = joltages.map((j, i) => (j - increments[i]) / 2);
+		if (next.some(j => j < 0)) return Infinity;
+		return pressCount + 2*solve(next, buttons, parityDict);
+	}));
 }
 
 function toBitField(ns) {
@@ -89,6 +65,14 @@ function toBitField(ns) {
 	return result;
 }
 
+function* fromBitField(field) {
+	let i = 0;
+	while (field > 0n) {
+		if (field & 1n) yield i;
+		field = field >> 1n;
+		++i;
+	}
+}
 
 function parseInput(str) {
 	return str.trim().split('\n').map(line => {
