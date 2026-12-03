@@ -2,7 +2,7 @@
   "name": "advent-of-code",
   "version": "1.0.0",
   "main": "index.js",
-  "author": "Greg Smith <smr.kyu@gmail.com>",
+  "author": "Greg Smith <smrq@smrq.net>",
   "license": "MIT",
   "dependencies": {
     "@stephen-riley/pcre2-wasm": "^1.2.4",
